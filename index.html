@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AfroEcuador — Concurso Fotografía</title>
+
+  <!-- Tailwind CDN (JIT-like modern) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Font -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root{
+      --gold:#ffb300;
+      --accent1:#c82900;
+      --accent2:#ff6a00;
+      --bg:#050404;
+      --card: rgba(255,255,255,0.04);
+    }
+
+    html,body { height:100%; }
+    body {
+      background: radial-gradient(1200px 600px at 10% 10%, rgba(255,179,0,0.04), transparent),
+                  radial-gradient(900px 500px at 90% 80%, rgba(200,40,0,0.03), transparent),
+                  var(--bg);
+      color: #f8f8f8;
+      font-family: 'Inter', system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+
+    /* canvas fireworks sits behind content */
+    #fw-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      mix-blend-mode: screen;
+    }
+
+    /* glass card look */
+    .glass {
+      background: linear-gradient(115deg, rgba(255,255,255,0.03), rgba(255,255,255,0.02));
+      border: 1px solid rgba(255,179,0,0.08);
+      backdrop-filter: blur(6px) saturate(120%);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+    }
+
+    /* stars */
+    .star {
+      cursor: pointer;
+      font-size: 1.05rem;
+      transition: transform .12s ease, color .12s ease;
+    }
+    .star:hover { transform: translateY(-4px) scale(1.08); }
+    .star.on { color: var(--gold); text-shadow: 0 6px 20px rgba(255,179,0,0.12); }
+
+    /* subtle entrance animations */
+    .fade-in-up {
+      transform: translateY(10px);
+      opacity: 0;
+      animation: fadeUp .7s forwards;
+    }
+    @keyframes fadeUp { to { transform: translateY(0); opacity: 1; } }
+
+    /* winner pulse */
+    .pulse-gold {
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 0% { box-shadow: 0 6px 30px rgba(255,179,0,0.06);} 50%{box-shadow: 0 14px 40px rgba(255,179,0,0.09);} 100%{box-shadow: 0 6px 30px rgba(255,179,0,0.06);} }
+
+    /* small responsive tweaks */
+    @media (max-width:640px){
+      .photo-card img { height: 180px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- fireworks canvas -->
+  <canvas id="fw-canvas"></canvas>
+
+  <!-- top bar -->
+  <header class="z-10 relative">
+    <div class="max-w-6xl mx-auto px-6 py-6 flex items-center justify-between">
+      <div class="flex items-center gap-4">
+        <div class="rounded-full w-12 h-12 flex items-center justify-center bg-gradient-to-br from-[#c82900] via-[#ff6a00] to-[#ffb300] text-black font-extrabold shadow-lg">AE</div>
+        <div>
+          <h1 class="text-white text-2xl font-extrabold tracking-tight">AfroEcuador</h1>
+          <p class="text-sm text-gray-300 -mt-1">Concurso de fotografía · Cultura · Comunidad</p>
+        </div>
+      </div>
+
+      <div class="hidden sm:flex items-center gap-3">
+        <div class="text-sm text-gray-300">Compartir:</div>
+        <a class="px-3 py-2 rounded-md glass hover:scale-105 transition" title="Compartir en Facebook"
+           href="https://www.facebook.com/sharer/sharer.php?u=" target="_blank" rel="noopener">
+          <svg class="w-5 h-5 inline-block" viewBox="0 0 24 24" fill="#1877F2" xmlns="http://www.w3.org/2000/svg"><path d="M22 12.07C22 6.48 17.52 2 11.93 2S1.86 6.48 1.86 12.07C1.86 17.08 5.88 21.07 10.66 21.98v-6.99H8.3v-2.9h2.36V9.19c0-2.33 1.38-3.61 3.5-3.61.99 0 2.03.18 2.03.18v2.23h-1.14c-1.12 0-1.47.7-1.47 1.41v1.7h2.5l-.4 2.9h-2.1v6.99c4.78-.91 8.8-4.9 8.8-9.91z"/></svg>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- hero -->
+  <section class="relative z-10">
+    <div class="max-w-6xl mx-auto px-6 py-10 flex flex-col lg:flex-row items-center gap-8">
+      <div class="lg:w-1/2 fade-in-up">
+        <div class="glass p-6 rounded-2xl">
+          <h2 class="text-3xl font-extrabold text-white">Celebremos la Cultura Afro</h2>
+          <p class="mt-3 text-gray-300">Sube tu foto, comparte identidad y vota. Haz que tu comunidad te apoye.</p>
+
+          <!-- upload form -->
+          <form id="uploadForm" class="mt-6 space-y-4">
+            <input id="name" type="text" class="w-full p-3 rounded-lg bg-transparent border border-gray-700 text-white placeholder-gray-400" placeholder="Tu nombre completo" required>
+            <label class="flex items-center gap-3">
+              <input id="photoFile" type="file" accept="image/*" class="hidden">
+              <button type="button" id="chooseBtn" class="px-4 py-2 rounded-lg bg-gradient-to-r from-[#ff6a00] to-[#ffb300] text-black font-semibold shadow">Elegir foto</button>
+              <span id="fileLabel" class="text-sm text-gray-300">Ningún archivo seleccionado</span>
+            </label>
+
+            <div class="flex gap-3">
+              <button class="flex-1 px-4 py-3 rounded-lg bg-[#111] border border-[#333] text-gray-200 hover:scale-105 transition" type="reset" id="resetBtn">Limpiar</button>
+              <button class="flex-1 px-4 py-3 rounded-lg bg-gradient-to-r from-[#ff6a00] to-[#ffb300] text-black font-semibold shadow" type="submit">Subir y publicar</button>
+            </div>
+            <p class="text-xs text-gray-400">Solo imágenes. Al subir aceptas que se publiquen en la página.</p>
+          </form>
+        </div>
+      </div>
+
+      <div class="lg:w-1/2 fade-in-up">
+        <div class="glass p-6 rounded-2xl">
+          <h3 class="text-xl font-bold text-white">Cómo votar</h3>
+          <p class="text-gray-300 mt-2">Cada fotografía se califica de <b>1 a 10</b>. Puedes usar las estrellas o el control numérico. El promedio determina el ganador.</p>
+
+          <div class="mt-6 flex items-center gap-4">
+            <!-- demo card to show stars + slider -->
+            <div class="w-28 h-28 rounded-lg overflow-hidden flex items-center justify-center bg-gradient-to-br from-[#2b2b2b] to-[#111] border border-gray-700">
+              <img src="" id="demoImg" alt="Demo" class="object-cover w-full h-full hidden">
+              <div id="demoPlaceholder" class="text-gray-400 text-sm">Preview</div>
+            </div>
+
+            <div class="flex-1">
+              <div class="flex items-center gap-2" id="demoStars">
+                <!-- stars injected via JS -->
+              </div>
+              <div class="mt-3 flex items-center gap-4">
+                <input id="demoRange" type="range" min="1" max="10" value="8" class="w-full" />
+                <div id="demoValue" class="px-3 py-2 rounded-md bg-black/30 border border-gray-700 text-white font-semibold">8/10</div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- gallery -->
+  <main class="max-w-6xl mx-auto px-6 pb-16 relative z-10">
+    <div class="flex items-center justify-between mb-6">
+      <h2 class="text-2xl font-extrabold">Participantes</h2>
+      <div class="text-sm text-gray-300">Total: <span id="count">0</span></div>
+    </div>
+
+    <div id="gallery" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+      <!-- cards generated by JS -->
+    </div>
+
+    <!-- winner area -->
+    <div id="winnerArea" class="mt-8">
+      <!-- winner card injected -->
+    </div>
+  </main>
+
+  <!-- templates (hidden) -->
+  <template id="cardTpl">
+    <article class="photo-card glass rounded-2xl overflow-hidden">
+      <div class="relative">
+        <img class="w-full h-56 object-cover" alt="foto">
+        <div class="absolute right-3 top-3 bg-black/40 rounded-full p-2 border border-gray-700">
+          <div class="text-xs text-gray-200">★ <span class="avgTxt">0.0</span>/10</div>
+        </div>
+      </div>
+
+      <div class="p-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h4 class="font-bold nameTxt">Nombre</h4>
+            <p class="text-xs text-gray-400">ID: <span class="idTxt"></span></p>
+          </div>
+          <div class="text-right">
+            <div class="text-sm text-gray-300">Votos: <span class="votesTxt">0</span></div>
+            <div class="text-xs text-gray-500">%</div>
+          </div>
+        </div>
+
+        <div class="mt-3 space-y-3">
+          <div class="starsRow flex gap-1" aria-label="Estrellas 1-10" role="radiogroup">
+            <!-- 10 estrellas -->
+          </div>
+
+          <div class="flex items-center gap-3">
+            <input type="range" min="1" max="10" class="w-full slider" value="8" />
+            <div class="w-12 text-right font-semibold currentTxt">8</div>
+            <button class="voteBtn px-3 py-1 rounded-lg bg-gradient-to-r from-[#ff6a00] to-[#ffb300] text-black font-semibold">Votar</button>
+          </div>
+        </div>
+      </div>
+    </article>
+  </template>
+
+  <!-- Small footer -->
+  <footer class="max-w-6xl mx-auto px-6 py-6 text-center text-xs text-gray-500">
+    AfroEcuador • Celebrando raíces • Diseño modernizado
+  </footer>
+
+  <script>
+    /* ------------------------------
+       Fireworks / particles background
+       lightweight, tuned for perf
+       ------------------------------ */
+    (function(){
+      const canvas = document.getElementById('fw-canvas');
+      const ctx = canvas.getContext('2d');
+      let W = canvas.width = innerWidth;
+      let H = canvas.height = innerHeight;
+      const particles = [];
+
+      function rand(min,max){ return Math.random()*(max-min)+min; }
+      window.addEventListener('resize', ()=>{ W=canvas.width=innerWidth; H=canvas.height=innerHeight; });
+
+      class P {
+        constructor(x,y,dx,dy,r,col,life){
+          this.x=x; this.y=y; this.dx=dx; this.dy=dy; this.r=r; this.c=col; this.life=life;
+          this.alpha=1;
+        }
+        update(){
+          this.x += this.dx;
+          this.y += this.dy;
+          this.dy += 0.03; // gravity
+          this.alpha -= 0.01;
+          this.life--;
+        }
+        draw(){
+          ctx.globalAlpha = Math.max(0,this.alpha);
+          ctx.beginPath();
+          ctx.fillStyle = this.c;
+          ctx.arc(this.x,this.y,this.r,0,Math.PI*2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      function launch(){
+        const sx = rand(100, W-100);
+        const sy = H + 10;
+        const tx = rand(100, W-100);
+        const vy = rand(-10, -6);
+        const colorSet = ['#ffb300','#ff6a00','#c82900','#ff3c66','#ffd966'];
+        // create a rising "shell" that explodes into many particles
+        for(let i=0;i<45;i++){
+          const angle = Math.PI*2*(i/45) + rand(-0.2,0.2);
+          const speed = rand(2,6)* (0.6+Math.random());
+          const col = colorSet[Math.floor(Math.random()*colorSet.length)];
+          particles.push(new P(tx, rand(H*0.2,H*0.6), Math.cos(angle)*speed, Math.sin(angle)*speed, rand(1.2,3.2), col, 120));
+        }
+      }
+
+      let ticker=0;
+      function tick(){
+        requestAnimationFrame(tick);
+        ctx.fillStyle = 'rgba(5,5,5,0.22)';
+        ctx.fillRect(0,0,W,H);
+        if(Math.random() < 0.02) launch();
+        for(let i = particles.length-1; i>=0; i--){
+          const p = particles[i];
+          p.update();
+          p.draw();
+          if(p.life <= 0 || p.alpha <= 0) particles.splice(i,1);
+        }
+      }
+      tick();
+    })();
+
+    /* ------------------------------
+       App logic: participants, ratings
+       stored in localStorage (simple)
+       ------------------------------ */
+
+    const LS_KEY = 'afroecuador_participants_v1';
+
+    // utils
+    function uid() {
+      return 'id-' + Math.random().toString(36).slice(2,9);
+    }
+    function saveStore(data){ localStorage.setItem(LS_KEY, JSON.stringify(data)); }
+    function loadStore(){ try { return JSON.parse(localStorage.getItem(LS_KEY)) || []; } catch(e){ return []; } }
+
+    // state
+    let participants = loadStore();
+    const gallery = document.getElementById('gallery');
+    const countEl = document.getElementById('count');
+    const winnerArea = document.getElementById('winnerArea');
+    const tpl = document.getElementById('cardTpl');
+
+    // render initial
+    renderAll();
+
+    // upload form logic
+    const fileInput = document.getElementById('photoFile');
+    const chooseBtn = document.getElementById('chooseBtn');
+    const fileLabel = document.getElementById('fileLabel');
+    chooseBtn.addEventListener('click', ()=> fileInput.click());
+    fileInput.addEventListener('change', (e)=>{
+      const f = e.target.files[0];
+      fileLabel.textContent = f ? f.name : 'Ningún archivo seleccionado';
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', ()=>{
+      fileInput.value = '';
+      fileLabel.textContent = 'Ningún archivo seleccionado';
+      document.getElementById('name').value = '';
+    });
+
+    document.getElementById('uploadForm').addEventListener('submit', async (ev)=>{
+      ev.preventDefault();
+      const name = document.getElementById('name').value.trim();
+      const f = fileInput.files[0];
+      if(!name || !f){ alert('Por favor indica tu nombre y elige una foto.'); return; }
+
+      // read file as dataURL (sufficient for small contests). Could be replaced with server upload.
+      const dataUrl = await readFileAsDataURL(f);
+
+      // small image validation/crop could be added, but keep it simple
+      const newP = { id: uid(), name, photo: dataUrl, votes: [] };
+      participants.unshift(newP);
+      saveStore(participants);
+      fileInput.value = '';
+      fileLabel.textContent = 'Ningún archivo seleccionado';
+      document.getElementById('name').value = '';
+      renderAll();
+      // small highlight animation
+      const firstCard = gallery.querySelector('[data-id="' + newP.id + '"]');
+      if(firstCard){ firstCard.classList.add('ring-4','ring-[#ffb300]/30'); setTimeout(()=> firstCard.classList.remove('ring-4','ring-[#ffb300]/30'),1600); }
+    });
+
+    function readFileAsDataURL(file){
+      return new Promise((resolve,reject)=>{
+        const fr = new FileReader();
+        fr.onload = ()=> resolve(fr.result);
+        fr.onerror = ()=> reject(fr.error);
+        fr.readAsDataURL(file);
+      });
+    }
+
+    /* demo stars + range */
+    const demoStars = document.getElementById('demoStars');
+    const demoRange = document.getElementById('demoRange');
+    const demoValue = document.getElementById('demoValue');
+    initStarsRow(demoStars, 10, (val)=>{ demoRange.value = val; demoValue.textContent = val + '/10'; });
+    demoRange.addEventListener('input', ()=> {
+      demoValue.textContent = demoRange.value + '/10';
+      highlightStars(demoStars, parseInt(demoRange.value,10));
+    });
+    // helper to highlight stars
+    function highlightStars(container, value){
+      [...container.children].forEach((s,i)=> s.classList.toggle('on', i < value));
+    }
+
+    function initStarsRow(container, count, onSelect){
+      container.innerHTML = '';
+      for(let i=1;i<=count;i++){
+        const sp = document.createElement('span');
+        sp.className = 'star text-gray-400';
+        sp.innerHTML = '★';
+        sp.addEventListener('click', ()=> onSelect(i));
+        sp.addEventListener('mouseover', ()=> highlightStars(container, i));
+        sp.addEventListener('mouseleave', ()=> highlightStars(container, parseInt(container.getAttribute('data-val')||0,10)));
+        container.appendChild(sp);
+      }
+      container.setAttribute('data-val', '0');
+    }
+
+    /* render participants */
+    function renderAll(){
+      gallery.innerHTML = '';
+      countEl.textContent = participants.length;
+      participants.forEach(p => {
+        const node = tpl.content.cloneNode(true);
+        const article = node.querySelector('article');
+        article.dataset.id = p.id;
+        const img = node.querySelector('img');
+        img.src = p.photo;
+        img.alt = p.name;
+        node.querySelector('.nameTxt').textContent = p.name;
+        node.querySelector('.idTxt').textContent = p.id.slice(3,10);
+        node.querySelector('.votesTxt').textContent = p.votes.length;
+        node.querySelector('.avgTxt').textContent = average(p.votes).toFixed(1);
+        node.querySelector('.currentTxt').textContent = p.votes.length ? Math.round(average(p.votes)) : 8;
+        const slider = node.querySelector('.slider');
+        slider.value = p.votes.length ? Math.round(average(p.votes)) : 8;
+
+        // build starsRow
+        const starsRow = node.querySelector('.starsRow');
+        for(let i=1;i<=10;i++){
+          const s = document.createElement('span');
+          s.className = 'star text-gray-400';
+          s.innerHTML = '★';
+          s.dataset.val = i;
+          s.addEventListener('click', ()=> {
+            // set slider + UI
+            slider.value = i;
+            node.querySelector('.currentTxt').textContent = i;
+            highlightStars(starsRow, i);
+          });
+          s.addEventListener('mouseover', ()=> highlightStars(starsRow, i));
+          s.addEventListener('mouseleave', ()=> highlightStars(starsRow, Math.round(slider.value)));
+          starsRow.appendChild(s);
+        }
+        // initialize highlight according to slider initial
+        highlightStars(starsRow, Math.round(slider.value));
+
+        // sync slider with display
+        slider.addEventListener('input', ()=> {
+          node.querySelector('.currentTxt').textContent = slider.value;
+          highlightStars(starsRow, Math.round(slider.value));
+        });
+
+        // vote button
+        const voteBtn = node.querySelector('.voteBtn');
+        voteBtn.addEventListener('click', ()=> {
+          const val = parseInt(slider.value,10);
+          if(!val || val < 1 || val > 10) return alert('Selecciona un valor entre 1 y 10.');
+          // find participant in array
+          const idx = participants.findIndex(x => x.id === p.id);
+          if(idx === -1) return;
+          participants[idx].votes.push(val);
+          saveStore(participants);
+          renderAll();
+          // small confetti-ish flash on voted card
+          const votedCard = gallery.querySelector('[data-id="'+p.id+'"]');
+          if(votedCard){
+            votedCard.classList.add('transform','scale-101');
+            setTimeout(()=> votedCard.classList.remove('transform','scale-101'),300);
+          }
+        });
+
+        gallery.appendChild(node);
+      });
+
+      updateWinner();
+    }
+
+    function average(arr){
+      if(!arr || arr.length===0) return 0;
+      return arr.reduce((s,v)=> s+v, 0) / arr.length;
+    }
+
+    // find winner and show highlight
+    function updateWinner(){
+      if(participants.length === 0){
+        winnerArea.innerHTML = '<div class="p-6 rounded-2xl glass text-gray-300">Todavía no hay participantes</div>';
+        return;
+      }
+      let best = null;
+      let top = -1;
+      participants.forEach(p => {
+        const avg = average(p.votes);
+        if(avg > top){ top = avg; best = p; }
+      });
+      if(best){
+        const percent = (average(best.votes)/10)*100;
+        winnerArea.innerHTML = `
+          <div class="mt-6 p-6 rounded-2xl glass flex flex-col md:flex-row items-center justify-between gap-6 pulse-gold">
+            <div class="flex items-center gap-4">
+              <div class="w-28 h-28 rounded-lg overflow-hidden border-2 border-[#ffb300]">
+                <img src="${best.photo}" alt="${best.name}" class="w-full h-full object-cover">
+              </div>
+              <div>
+                <div class="text-sm text-gray-300">🏆 Ganador actual</div>
+                <div class="text-2xl font-extrabold">${best.name}</div>
+                <div class="text-sm text-gray-200 mt-1">Promedio: <b>${average(best.votes).toFixed(1)}/10</b> · ${Math.round(percent)}%</div>
+                <div class="text-xs text-gray-400 mt-1">Votos: ${best.votes.length}</div>
+              </div>
+            </div>
+
+            <div class="flex gap-4 items-center">
+              <button class="px-4 py-2 rounded-lg bg-[#111] border border-gray-700 text-gray-200" id="resetContest">Reiniciar concurso</button>
+              <button class="px-4 py-2 rounded-lg bg-gradient-to-r from-[#ff6a00] to-[#ffb300] text-black font-semibold" id="shareWinner">Compartir</button>
+            </div>
+          </div>
+        `;
+        // share button
+        document.getElementById('shareWinner').addEventListener('click', ()=>{
+          const text = encodeURIComponent(`Mi voto para ${best.name} en el concurso AfroEcuador — promedio ${average(best.votes).toFixed(1)}/10`);
+          const url = encodeURIComponent(location.href);
+          window.open(`https://www.facebook.com/sharer/sharer.php?u=${url}&quote=${text}`, '_blank');
+        });
+
+        // reset contest
+        document.getElementById('resetContest').addEventListener('click', ()=>{
+          if(!confirm('¿Seguro quieres reiniciar el concurso? Esto eliminará todas las fotos y votos del navegador.')) return;
+          participants = [];
+          saveStore(participants);
+          renderAll();
+        });
+      } else {
+        winnerArea.innerHTML = '';
+      }
+    }
+
+    // small accessibility: keyboard clear with Alt+R
+    window.addEventListener('keydown', (e)=>{
+      if(e.altKey && e.key.toLowerCase() === 'r'){
+        localStorage.removeItem(LS_KEY);
+        participants = [];
+        renderAll();
+        alert('Datos reiniciados.');
+      }
+    });
+
+    // simple migration/first-run: if no participants, add an example sample
+    if(participants.length === 0){
+      // optional: could seed with an example participant to show layout
+      // skip seeding to keep contest clean
+    }
+
+  </script>
+</body>
+</html>
